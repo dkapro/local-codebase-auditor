@@ -1,17 +1,28 @@
 # Local Codebase Auditor
 
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-Multi--Agent-1C3C3C?style=for-the-badge)
+![MCP](https://img.shields.io/badge/MCP-Tooling-6E56CF?style=for-the-badge)
+![Ollama](https://img.shields.io/badge/Ollama-qwen2.5--coder%3A7b-000000?style=for-the-badge)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Sandbox-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-Verification-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
+![Langfuse](https://img.shields.io/badge/Langfuse-Observability-000000?style=for-the-badge)
+
 Autonomous, local-first multi-agent codebase auditing and self-healing system built with **LangGraph**, **Model Context Protocol (MCP)**, **Ollama (`qwen2.5-coder:7b`)**, **FastAPI**, **Docker**, **pytest**, and **Langfuse**.
 
 Instead of relying on cloud LLM APIs or brittle text replacement, this system uses AST-based code inspection and patching, isolated Docker sandbox test execution, and a conditional self-healing loop to diagnose bugs, apply targeted patches, and verify fixes fully locally.
 
-## Architecture
+## Agent Workflow
 
-```text
-START -> Researcher (AST via MCP) -> Engineer (AST Patching) -> Tester (Docker pytest sandbox)
-                                          ^                               |
-                                          +------- retry (max 3) ---------+ (if failed)
-                                                                          v (if passed)
-                                                                         END
+```mermaid
+flowchart LR
+    Start([START]) --> Researcher["🔍 Researcher<br/>(AST symbols & diagnosis)"]
+    Researcher --> Engineer["🛠️ Engineer<br/>(AST patch generation)"]
+    Engineer --> Tester["🧪 Tester<br/>(Docker pytest sandbox)"]
+    Tester -->|Passed| End([END])
+    Tester -->|"Failed & attempts < 3"| Engineer
+    Tester -->|"Max attempts reached"| End
 ```
 
 1. **Researcher Agent**: Connects to the local MCP server (`mcp_server/server.py`) to inspect Python file symbols via `ast`, extract the relevant function/class source code, and generate a root-cause hypothesis.
@@ -19,6 +30,36 @@ START -> Researcher (AST via MCP) -> Engineer (AST Patching) -> Tester (Docker p
 3. **Tester Node**: Runs `pytest` inside an isolated, read-only Docker container (`--network none`, memory/CPU limits, timeout protection) and triggers a conditional retry loop (up to 3 attempts) if any test fails.
 4. **API & CLI Layers**: Exposes both a command-line interface (`cli.py`) and a REST API (`api.py` with `POST /audit` and `GET /health`).
 5. **Observability**: Traces every run—inputs, attempts, test status, root-cause hypotheses, and final patches—in a self-hosted **Langfuse** instance running via Docker Compose.
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Entry["Entry Points"]
+        CLI["cli.py (CLI)"]
+        API["api.py (FastAPI /audit)"]
+    end
+
+    subgraph Core["Orchestration"]
+        Graph["LangGraph Workflow<br/>(agents/graph.py)"]
+        Ollama["Ollama LLM<br/>(qwen2.5-coder:7b)"]
+    end
+
+    subgraph Tools["MCP Tooling (mcp_server/server.py)"]
+        AST["AST Inspector & Patcher<br/>(get_code_symbols / replace_function_via_ast)"]
+        Sandbox["Docker Sandbox<br/>(--network none, :ro mount, 256m RAM)"]
+    end
+
+    Obs["Langfuse + PostgreSQL<br/>(docker-compose.yml)"]
+
+    CLI --> Graph
+    API --> Graph
+    Graph <--> Ollama
+    Graph <--> AST
+    Graph <--> Sandbox
+    CLI -.traces.-> Obs
+    API -.traces.-> Obs
+```
 
 ## Project Structure
 
@@ -41,16 +82,6 @@ local-codebase-auditor/
 ├── requirements.txt        # Pinned Python dependencies
 └── .gitignore
 ```
-
-## Tech Stack
-
-- **Orchestration**: LangGraph
-- **Tooling Protocol**: Model Context Protocol (MCP) + Python `ast`
-- **Local LLM Inference**: Ollama (`qwen2.5-coder:7b`)
-- **API Layer**: FastAPI + Uvicorn
-- **Verification & Isolation**: Docker sandbox (`--network none`, `:ro` mount) + `pytest`
-- **Observability**: Langfuse (self-hosted via Docker Compose & PostgreSQL)
-- **Language**: Python 3.12+
 
 ## Quick Start
 
