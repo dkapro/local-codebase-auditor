@@ -1,23 +1,24 @@
 # Local Codebase Auditor
 
-Autonomous, local-first multi-agent codebase auditing and self-healing system built with **LangGraph**, **Model Context Protocol (MCP)**, **Ollama (`qwen2.5-coder:7b`)**, **pytest**, and **Langfuse**.
+Autonomous, local-first multi-agent codebase auditing and self-healing system built with **LangGraph**, **Model Context Protocol (MCP)**, **Ollama (`qwen2.5-coder:7b`)**, **FastAPI**, **Docker**, **pytest**, and **Langfuse**.
 
-Instead of relying on cloud LLM APIs or simple regex wrappers, this system uses AST-based code inspection, automated test execution, and a conditional self-healing loop to diagnose bugs, apply targeted patches, and verify fixes fully locally.
+Instead of relying on cloud LLM APIs or brittle text replacement, this system uses AST-based code inspection and patching, isolated Docker sandbox test execution, and a conditional self-healing loop to diagnose bugs, apply targeted patches, and verify fixes fully locally.
 
 ## Architecture
 
 ```text
-START -> Researcher (AST via MCP) -> Engineer (Patch Generation) -> Tester (pytest)
-                                          ^                             |
-                                          +------ retry (max 3) --------+ (if failed)
-                                                                        v (if passed)
-                                                                       END
+START -> Researcher (AST via MCP) -> Engineer (AST Patching) -> Tester (Docker pytest sandbox)
+                                          ^                               |
+                                          +------- retry (max 3) ---------+ (if failed)
+                                                                          v (if passed)
+                                                                         END
 ```
 
 1. **Researcher Agent**: Connects to the local MCP server (`mcp_server/server.py`) to inspect Python file symbols via `ast`, extract the relevant function/class source code, and generate a root-cause hypothesis.
-2. **Engineer Agent**: Generates a targeted Python patch from the diagnosis (and any previous test failure logs) and applies it directly to the target file.
-3. **Tester Node**: Runs `pytest` via the MCP tool and triggers a conditional retry loop (up to 3 attempts) if any test fails.
-4. **Observability**: Traces every run—inputs, attempts, test status, root-cause hypotheses, and final patches—in a self-hosted **Langfuse** instance running via Docker Compose.
+2. **Engineer Agent**: Generates a targeted Python fix from the diagnosis (and any previous test failure logs) and safely replaces only the target function using `replace_function_via_ast` with syntax validation (`ast.parse`) before writing.
+3. **Tester Node**: Runs `pytest` inside an isolated, read-only Docker container (`--network none`, memory/CPU limits, timeout protection) and triggers a conditional retry loop (up to 3 attempts) if any test fails.
+4. **API & CLI Layers**: Exposes both a command-line interface (`cli.py`) and a REST API (`api.py` with `POST /audit` and `GET /health`).
+5. **Observability**: Traces every run—inputs, attempts, test status, root-cause hypotheses, and final patches—in a self-hosted **Langfuse** instance running via Docker Compose.
 
 ## Project Structure
 
@@ -25,17 +26,19 @@ START -> Researcher (AST via MCP) -> Engineer (Patch Generation) -> Tester (pyte
 local-codebase-auditor/
 ├── agents/
 │   ├── __init__.py
-│   ├── graph.py          # LangGraph workflow, nodes, and conditional edges
-│   └── state.py          # Pydantic state schema shared across agents
+│   ├── graph.py            # LangGraph workflow, AST patching integration & retry loop
+│   └── state.py            # Pydantic state schema shared across agents
 ├── mcp_server/
 │   ├── __init__.py
-│   └── server.py         # MCP server exposing AST inspection & pytest tools
+│   └── server.py           # MCP server: AST inspection, AST patching & sandboxed pytest
 ├── tests/
-│   ├── sample_bug.py     # Target file with a sample bug
-│   └── test_sample_bug.py# Automated pytest verification suite
-├── cli.py                # CLI entry point with Langfuse tracing
-├── docker-compose.yml    # Local Langfuse + PostgreSQL stack
-├── requirements.txt      # Pinned Python dependencies
+│   ├── sample_bug.py       # Target file with a sample bug
+│   └── test_sample_bug.py  # Automated pytest verification suite
+├── api.py                  # FastAPI REST API wrapper (/audit, /health, /docs)
+├── cli.py                  # CLI entry point with Langfuse tracing
+├── docker-compose.yml      # Local Langfuse + PostgreSQL stack
+├── Dockerfile.sandbox      # Isolated read-only pytest execution image
+├── requirements.txt        # Pinned Python dependencies
 └── .gitignore
 ```
 
@@ -44,7 +47,8 @@ local-codebase-auditor/
 - **Orchestration**: LangGraph
 - **Tooling Protocol**: Model Context Protocol (MCP) + Python `ast`
 - **Local LLM Inference**: Ollama (`qwen2.5-coder:7b`)
-- **Verification**: `pytest`
+- **API Layer**: FastAPI + Uvicorn
+- **Verification & Isolation**: Docker sandbox (`--network none`, `:ro` mount) + `pytest`
 - **Observability**: Langfuse (self-hosted via Docker Compose & PostgreSQL)
 - **Language**: Python 3.12+
 
@@ -56,7 +60,7 @@ local-codebase-auditor/
   ```bash
   ollama pull qwen2.5-coder:7b
   ```
-- Docker Desktop (for Langfuse tracing)
+- Docker Desktop (for Langfuse tracing and the `pytest` sandbox)
 
 ### 2. Clone & Install
 ```bash
@@ -70,8 +74,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 3. Start Langfuse (Observability)
+### 3. Build the Test Sandbox & Start Langfuse
 ```bash
+docker build -f Dockerfile.sandbox -t auditor-sandbox .
 docker compose up -d
 ```
 1. Open `http://localhost:3000` in your browser and create a local account.
@@ -83,12 +88,25 @@ docker compose up -d
    LANGFUSE_HOST=http://localhost:3000
    ```
 
-### 4. Run the Auditor
+### 4. Run via CLI
 ```bash
 python cli.py \
   --file tests/sample_bug.py \
   --test tests/test_sample_bug.py \
   --issue "Division by zero when empty list is passed"
+```
+
+### 5. Run via REST API (FastAPI)
+```bash
+uvicorn api:app --reload
+```
+Open Swagger UI at `http://127.0.0.1:8000/docs` and send a request to `POST /audit`:
+```json
+{
+  "target_file": "tests/sample_bug.py",
+  "test_file": "tests/test_sample_bug.py",
+  "issue_description": "Division by zero when empty list is passed"
+}
 ```
 
 ### Example Output
@@ -109,6 +127,6 @@ def calculate_average(numbers: list[float]) -> float:
 
 ## Roadmap
 
-- [ ] FastAPI endpoint (`POST /audit`) for HTTP/CI integration
-- [ ] Isolated Docker sandbox execution for `pytest`
-- [ ] AST/diff-based patching for safer multi-function edits
+- [x] FastAPI endpoint (`POST /audit`) for HTTP/CI integration
+- [x] Isolated Docker sandbox execution for `pytest`
+- [x] AST-based single-function patching with syntax validation
