@@ -66,8 +66,7 @@ def engineer_node(state: AgentState) -> dict:
         feedback = (
             f"\nPrevious attempt failed tests with output:\n"
             f"```\n{state.test_output}\n```\n"
-            "Analyze the failure carefully. Do NOT raise an exception if the test expects a return value "
-            "(such as None or 0.0). Fix the code so that all tests pass."
+            "Analyze the failure carefully and fix the code so that all tests pass."
         )
 
     fix_prompt = (
@@ -109,20 +108,25 @@ def engineer_node(state: AgentState) -> dict:
 
 
 def tester_node(state: AgentState) -> dict:
-    """Runs pytest via MCP tool to verify the applied fix."""
+    """Runs pytest in the Docker sandbox to verify the applied fix."""
     if not state.test_file:
-        return {"test_passed": True, "test_output": "No test file provided."}
+        return {
+            "test_passed": False,
+            "test_status": "unverified",
+            "test_output": "No test file provided — patch was not verified in sandbox.",
+        }
 
     result = run_pytest(state.test_file)
     return {
         "test_passed": result["passed"],
+        "test_status": "passed" if result["passed"] else "failed",
         "test_output": result["output"],
     }
 
 
 def should_retry(state: AgentState) -> str:
     """Conditional edge: retry if tests failed and attempts remain."""
-    if state.test_passed:
+    if state.test_passed or state.test_status == "unverified":
         return "end"
     if state.attempts >= MAX_ATTEMPTS:
         return "end"
@@ -171,13 +175,16 @@ if __name__ == "__main__":
         output={
             "attempts": result["attempts"],
             "test_passed": result["test_passed"],
+            "test_status": result["test_status"],
             "hypothesis": result["hypothesis"],
             "proposed_patch": result["proposed_patch"],
         }
     )
     langfuse.flush()
 
-    print(f"\n=== ATTEMPTS: {result['attempts']} | PASSED: {result['test_passed']} ===")
+    print(
+        f"\n=== ATTEMPTS: {result['attempts']} | STATUS: {result['test_status'].upper()} ==="
+    )
     print("\n=== TEST OUTPUT ===")
     print(result["test_output"])
     print("\n=== FINAL PATCH ===")

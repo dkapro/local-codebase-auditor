@@ -1,11 +1,10 @@
 import ast
+import os
+import subprocess
+import textwrap
 from pathlib import Path
 from typing import Any
 from mcp.server.mcpserver import MCPServer
-import subprocess
-import sys
-import os
-import subprocess
 
 # Initialize the MCP server
 mcp = MCPServer("local-codebase-auditor")
@@ -90,6 +89,7 @@ def read_symbol_source(file_path: str, symbol_name: str) -> str:
 
     return f"Symbol '{symbol_name}' not found in {file_path}"
 
+
 @mcp.tool()
 def run_pytest(test_path: str, timeout: int = 30) -> dict[str, Any]:
     """
@@ -127,8 +127,10 @@ def run_pytest(test_path: str, timeout: int = 30) -> dict[str, Any]:
             "output": f"Sandbox timeout: pytest exceeded {timeout}s limit.",
         }
 
+
+@mcp.tool()
 def replace_function_via_ast(file_path: str, func_name: str, new_code: str) -> str:
-    """Safely replace a single function definition in a Python file using AST line ranges."""
+    """Safely replace a single function or method definition using AST line ranges and preserved indentation."""
     with open(file_path, "r", encoding="utf-8") as f:
         source = f.read()
 
@@ -143,20 +145,30 @@ def replace_function_via_ast(file_path: str, func_name: str, new_code: str) -> s
         raise ValueError(f"Function '{func_name}' not found in {file_path}")
 
     lines = source.splitlines(keepends=True)
-    # AST line numbers are 1-indexed
-    start = target_node.lineno - 1
+    # Include decorators so they aren't duplicated on patch
+    start = (
+        target_node.decorator_list[0].lineno - 1
+        if target_node.decorator_list
+        else target_node.lineno - 1
+    )
     end = target_node.end_lineno
 
-    patched_lines = lines[:start] + [new_code.rstrip() + "\n"] + lines[end:]
+    # Preserve original indentation (fixes IndentationError for class methods)
+    indent = " " * target_node.col_offset
+    normalized_patch = textwrap.dedent(new_code).strip()
+    indented_patch = textwrap.indent(normalized_patch, indent) + "\n"
+
+    patched_lines = lines[:start] + [indented_patch] + lines[end:]
     patched_source = "".join(patched_lines)
 
-    # Sanity check: make sure the resulting file is still valid Python syntax
+    # Sanity check: ensure the resulting file is still valid Python syntax
     ast.parse(patched_source)
 
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(patched_source)
 
     return patched_source
+
 
 if __name__ == "__main__":
     # Run the server over standard stdio transport

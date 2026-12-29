@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -24,10 +24,14 @@ class AgentState(BaseModel):
         default=None, description="Suggested fix formatted as a git diff or updated code block."
     )
 
-    # Control fields for future retry loops (Tester agent)
+    # Control fields for retry loops (Tester agent)
     attempts: int = Field(default=0, description="Number of fix attempts made so far.")
     test_output: Optional[str] = Field(
         default=None, description="Output from running tests in the sandbox."
     )
     test_passed: bool = Field(default=False, description="Whether the latest test run passed.")
+    test_status: Literal["passed", "failed", "unverified"] = Field(
+        default="unverified",
+        description="Verification status from the sandbox test runner.",
+    )
     test_file: Optional[str] = Field(default=None, description="Path to the pytest test file.")
