@@ -34,6 +34,9 @@ flowchart LR
 ## Web UI Demo (Streamlit)
 
 ![Streamlit UI Demo](docs/ui_demo.png)
+## Observability (Langfuse Trace)
+
+![Langfuse Trace](docs/langfuse_trace.png)
 ## System Architecture
 
 ```mermaid
