@@ -35,6 +35,9 @@ flowchart LR
 
 ![Streamlit UI Demo](docs/ui_demo.png)
 ## Observability (Langfuse Trace)
+
+![Langfuse Trace](docs/langfuse_trace.png)
+
 ## Evaluation Benchmark
 
 Tested across 7 bug categories using `qwen2.5-coder:7b` locally in an isolated Docker `pytest` sandbox (`python -m evals.run_evals`):
@@ -50,8 +53,6 @@ Tested across 7 bug categories using `qwen2.5-coder:7b` locally in an isolated D
 | `palindrome_case` | String logic | **PASSED** | 1 | 4.3 |
 
 **Pass rate:** 7/7 (100%)
-
-![Langfuse Trace](docs/langfuse_trace.png)
 ## System Architecture
 
 ```mermaid
