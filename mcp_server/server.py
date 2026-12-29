@@ -4,7 +4,8 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 import subprocess
 import sys
-
+import os
+import subprocess
 # Initialize the MCP server
 mcp = MCPServer("local-codebase-auditor")
 
@@ -89,21 +90,41 @@ def read_symbol_source(file_path: str, symbol_name: str) -> str:
     return f"Symbol '{symbol_name}' not found in {file_path}"
 
 @mcp.tool()
-def run_pytest(test_path: str) -> dict[str, Any]:
+def run_pytest(test_path: str, timeout: int = 30) -> dict[str, Any]:
     """
-    Run pytest on the specified test file or directory and return the result.
+    Run pytest on the specified test file or directory inside an isolated Docker sandbox.
     """
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", test_path, "-q", "--tb=short"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return {
-        "passed": result.returncode == 0,
-        "exit_code": result.returncode,
-        "output": (result.stdout + "\n" + result.stderr).strip(),
-    }
+    workspace = os.path.abspath(os.getcwd())
+    cmd = [
+        "docker", "run", "--rm",
+        "--network", "none",
+        "--memory", "256m",
+        "--cpus", "1.0",
+        "-v", f"{workspace}:/workspace:ro",
+        "auditor-sandbox",
+        "python", "-m", "pytest", test_path, "-q", "--tb=short",
+        "-o", "cache_dir=/tmp/pytest_cache",
+    ]
+
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "passed": result.returncode == 0,
+            "exit_code": result.returncode,
+            "output": (result.stdout + "\n" + result.stderr).strip(),
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "passed": False,
+            "exit_code": -1,
+            "output": f"Sandbox timeout: pytest exceeded {timeout}s limit.",
+        }
 
 
 if __name__ == "__main__":
