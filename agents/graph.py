@@ -1,12 +1,16 @@
 import json
 import re
-from pathlib import Path
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
 from agents.state import AgentState
-from mcp_server.server import get_code_symbols, read_symbol_source, run_pytest
+from mcp_server.server import (
+    get_code_symbols,
+    read_symbol_source,
+    replace_function_via_ast,
+    run_pytest,
+)
 
 from dotenv import load_dotenv
 from langfuse import Langfuse
@@ -56,7 +60,7 @@ def researcher_node(state: AgentState) -> dict:
 
 
 def engineer_node(state: AgentState) -> dict:
-    """Generates a targeted fix and applies it to the target file."""
+    """Generates a targeted fix and applies it via AST patching."""
     feedback = ""
     if state.test_output:
         feedback = (
@@ -84,13 +88,18 @@ def engineer_node(state: AgentState) -> dict:
     match = re.search(r"```python\s*(.*?)```", raw_content, re.DOTALL)
     fixed_code = match.group(1).strip() if match else raw_content
 
-    # Replace the old function/class definition inside the target file
-    target_path = Path(state.target_file)
-    original_file = target_path.read_text(encoding="utf-8")
-    old_block = state.relevant_source.split("\n", 1)[1] if state.relevant_source else ""
-    if old_block and old_block in original_file:
-        updated_file = original_file.replace(old_block, fixed_code, 1)
-        target_path.write_text(updated_file, encoding="utf-8")
+    # Extract function name and safely replace only that function via AST
+    func_match = re.search(r"(?:async\s+)?def\s+(\w+)\s*\(", fixed_code)
+    if func_match:
+        func_name = func_match.group(1)
+        try:
+            replace_function_via_ast(state.target_file, func_name, fixed_code)
+        except (ValueError, SyntaxError) as exc:
+            return {
+                "proposed_patch": fixed_code,
+                "test_output": f"AST patch failed: {exc}",
+                "attempts": state.attempts + 1,
+            }
 
     return {
         "proposed_patch": fixed_code,
