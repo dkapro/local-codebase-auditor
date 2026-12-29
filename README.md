@@ -35,6 +35,21 @@ flowchart LR
 
 ![Streamlit UI Demo](docs/ui_demo.png)
 ## Observability (Langfuse Trace)
+## Evaluation Benchmark
+
+Tested across 7 bug categories using `qwen2.5-coder:7b` locally in an isolated Docker `pytest` sandbox (`python -m evals.run_evals`):
+
+| Case | Category | Status | Attempts | Time (s) |
+| :--- | :--- | :---: | :---: | :---: |
+| `zero_div` | Edge case | **PASSED** | 1 | 5.6 |
+| `off_by_one` | Loop / index | **PASSED** | 1 | 2.7 |
+| `mutable_default` | Python gotcha | **PASSED** | 1 | 3.6 |
+| `class_method` | Class method (AST indent) | **PASSED** | 1 | 5.1 |
+| `decorator_method` | Decorator preservation | **PASSED** | 1 | 4.6 |
+| `key_error` | Dict access | **PASSED** | 1 | 5.2 |
+| `palindrome_case` | String logic | **PASSED** | 1 | 4.3 |
+
+**Pass rate:** 7/7 (100%)
 
 ![Langfuse Trace](docs/langfuse_trace.png)
 ## System Architecture

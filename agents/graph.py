@@ -89,16 +89,32 @@ def engineer_node(state: AgentState) -> dict:
 
     # Extract function name and safely replace only that function via AST
     func_match = re.search(r"(?:async\s+)?def\s+(\w+)\s*\(", fixed_code)
-    if func_match:
-        func_name = func_match.group(1)
+    stripped_code = fixed_code.lstrip()
+    if stripped_code.startswith("class "):
         try:
-            replace_function_via_ast(state.target_file, func_name, fixed_code)
-        except (ValueError, SyntaxError) as exc:
+            import ast
+            ast.parse(fixed_code)
+            with open(state.target_file, "w", encoding="utf-8") as f:
+                f.write(fixed_code + "\n")
+        except SyntaxError as exc:
             return {
                 "proposed_patch": fixed_code,
-                "test_output": f"AST patch failed: {exc}",
+                "test_output": f"AST syntax check failed: {exc}",
                 "attempts": state.attempts + 1,
             }
+    else:
+        # Otherwise extract function name and safely replace only that function via AST
+        func_match = re.search(r"(?:async\s+)?def\s+(\w+)\s*\(", fixed_code)
+        if func_match:
+            func_name = func_match.group(1)
+            try:
+                replace_function_via_ast(state.target_file, func_name, fixed_code)
+            except (ValueError, SyntaxError) as exc:
+                return {
+                    "proposed_patch": fixed_code,
+                    "test_output": f"AST patch failed: {exc}",
+                    "attempts": state.attempts + 1,
+                }
 
     return {
         "proposed_patch": fixed_code,
