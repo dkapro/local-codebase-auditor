@@ -6,6 +6,7 @@ import subprocess
 import sys
 import os
 import subprocess
+
 # Initialize the MCP server
 mcp = MCPServer("local-codebase-auditor")
 
@@ -126,6 +127,36 @@ def run_pytest(test_path: str, timeout: int = 30) -> dict[str, Any]:
             "output": f"Sandbox timeout: pytest exceeded {timeout}s limit.",
         }
 
+def replace_function_via_ast(file_path: str, func_name: str, new_code: str) -> str:
+    """Safely replace a single function definition in a Python file using AST line ranges."""
+    with open(file_path, "r", encoding="utf-8") as f:
+        source = f.read()
+
+    tree = ast.parse(source)
+    target_node = None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func_name:
+            target_node = node
+            break
+
+    if target_node is None:
+        raise ValueError(f"Function '{func_name}' not found in {file_path}")
+
+    lines = source.splitlines(keepends=True)
+    # AST line numbers are 1-indexed
+    start = target_node.lineno - 1
+    end = target_node.end_lineno
+
+    patched_lines = lines[:start] + [new_code.rstrip() + "\n"] + lines[end:]
+    patched_source = "".join(patched_lines)
+
+    # Sanity check: make sure the resulting file is still valid Python syntax
+    ast.parse(patched_source)
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(patched_source)
+
+    return patched_source
 
 if __name__ == "__main__":
     # Run the server over standard stdio transport
