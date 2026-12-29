@@ -8,7 +8,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Sandbox-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-Verification-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
 ![Langfuse](https://img.shields.io/badge/Langfuse-Observability-000000?style=for-the-badge)
-
+![CI](https://github.com/dkapro/local-codebase-auditor/actions/workflows/ci.yml/badge.svg)
 Autonomous, local-first multi-agent codebase auditing and self-healing system built with **LangGraph**, **Model Context Protocol (MCP)**, **Ollama (`qwen2.5-coder:7b`)**, **FastAPI**, **Docker**, **pytest**, and **Langfuse**.
 
 Instead of relying on cloud LLM APIs or brittle text replacement, this system uses AST-based code inspection and patching, isolated Docker sandbox test execution, and a conditional self-healing loop to diagnose bugs, apply targeted patches, and verify fixes fully locally.
