@@ -31,6 +31,9 @@ flowchart LR
 4. **API & CLI Layers**: Exposes both a command-line interface (`cli.py`) and a REST API (`api.py` with `POST /audit` and `GET /health`).
 5. **Observability**: Traces every run—inputs, attempts, test status, root-cause hypotheses, and final patches—in a self-hosted **Langfuse** instance running via Docker Compose.
 
+## Web UI Demo (Streamlit)
+
+![Streamlit UI Demo](docs/ui_demo.png)
 ## System Architecture
 
 ```mermaid
